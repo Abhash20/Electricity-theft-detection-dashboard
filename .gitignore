@@ -1,0 +1,14 @@
+.venv/
+.venv-*/
+__pycache__/
+*.py[cod]
+
+.streamlit/secrets.toml
+
+data/meter_readings.db
+data/meter_readings.db-*
+data/raw/
+data/processed/*
+!data/processed/threshold_comparison.csv
+
+project_code.zip
