@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: electricity-theft-dashboard
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: streamlit run dashboard/app.py --server.address 0.0.0.0 --server.port $PORT --server.headless true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.0
+      - key: FIREBASE_API_KEY
+        sync: false
+      - key: FIREBASE_DATABASE_URL
+        sync: false
+      - key: FIREBASE_EMAIL
+        sync: false
+      - key: FIREBASE_PASSWORD
+        sync: false
+      - key: DASHBOARD_PASSWORD
+        sync: false
