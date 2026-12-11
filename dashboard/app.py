@@ -1,4 +1,5 @@
 import hmac
+import json
 import os
 import sqlite3
 from datetime import datetime, timezone
@@ -15,6 +16,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATABASE_PATH = PROJECT_ROOT / "data" / "meter_readings.db"
 MODEL_PATH = PROJECT_ROOT / "models" / "random_forest_model.joblib"
 THRESHOLD_PATH = PROJECT_ROOT / "data" / "processed" / "threshold_comparison.csv"
+MODEL_EVALUATION_PATH = Path(__file__).resolve().parent / "model_test_results.json"
 DEFAULT_FIREBASE_DATABASE_URL = (
     "https://edi-sem-3-f2ddb-default-rtdb.asia-southeast1.firebasedatabase.app"
 )
@@ -492,9 +494,148 @@ def render_live_monitor():
 
 
 st.set_page_config(
-    page_title="Electricity Theft Monitor",
+    page_title="GridWatch · Electricity Monitor",
     page_icon="⚡",
     layout="wide",
+)
+
+st.markdown(
+    """
+    <style>
+    [data-testid="stAppViewContainer"] {
+        background:
+            radial-gradient(ellipse at 10% 0%, rgba(12, 94, 112, 0.2), transparent 34%),
+            #07111f;
+        color: #e6edf7;
+    }
+    [data-testid="stHeader"] {
+        background: rgba(7, 17, 31, 0.86);
+    }
+    [data-testid="stMainBlockContainer"] {
+        max-width: 1440px;
+        padding-top: 2rem;
+        padding-bottom: 3rem;
+    }
+    [data-testid="stSidebar"] {
+        background: #0a1625;
+        border-right: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p {
+        color: #9fb0c5;
+    }
+    h1, h2, h3 {
+        color: #f3f7fc;
+        letter-spacing: -0.035em;
+    }
+    [data-testid="stCaptionContainer"] {
+        color: #8fa2b8;
+    }
+    [data-testid="stMetric"] {
+        background: linear-gradient(145deg, rgba(17, 35, 54, 0.98), rgba(11, 25, 41, 0.98));
+        border: 1px solid rgba(111, 143, 171, 0.2);
+        border-radius: 14px;
+        padding: 1rem 1.1rem;
+        min-height: 112px;
+    }
+    [data-testid="stMetricLabel"] {
+        color: #9fb0c5;
+    }
+    [data-testid="stMetricValue"] {
+        color: #f4f8fc;
+        font-weight: 700;
+    }
+    [data-testid="stTabs"] [role="tablist"] {
+        gap: 0.35rem;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    [data-testid="stTabs"] button[role="tab"] {
+        color: #9fb0c5;
+        border-radius: 10px 10px 0 0;
+        padding: 0.75rem 1rem;
+    }
+    [data-testid="stTabs"] button[role="tab"][aria-selected="true"] {
+        color: #54e0c1;
+        border-bottom-color: #31c9aa;
+    }
+    [data-testid="stDataFrame"] {
+        border: 1px solid rgba(111, 143, 171, 0.2);
+        border-radius: 12px;
+        overflow: hidden;
+    }
+    div.stButton > button, div.stDownloadButton > button {
+        border-radius: 9px;
+        border: 1px solid rgba(84, 224, 193, 0.36);
+        transition: border-color 120ms ease, background 120ms ease;
+    }
+    div.stButton > button:hover, div.stDownloadButton > button:hover {
+        border-color: #54e0c1;
+        color: #54e0c1;
+    }
+    .dashboard-hero {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+        padding: 1.5rem 1.7rem;
+        margin: 0.25rem 0 1.5rem;
+        border: 1px solid rgba(84, 224, 193, 0.2);
+        border-radius: 18px;
+        background: linear-gradient(115deg, rgba(14, 42, 59, 0.96), rgba(13, 27, 45, 0.96));
+    }
+    .dashboard-eyebrow {
+        color: #54e0c1;
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        margin-bottom: 0.45rem;
+    }
+    .dashboard-title {
+        color: #f3f7fc;
+        font-size: clamp(1.7rem, 3vw, 2.45rem);
+        font-weight: 750;
+        letter-spacing: -0.05em;
+        line-height: 1.1;
+    }
+    .dashboard-subtitle {
+        color: #9fb0c5;
+        margin-top: 0.55rem;
+    }
+    .dashboard-live-pill {
+        flex: 0 0 auto;
+        color: #7ef0ce;
+        border: 1px solid rgba(84, 224, 193, 0.35);
+        background: rgba(30, 152, 126, 0.13);
+        border-radius: 999px;
+        padding: 0.55rem 0.8rem;
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+    }
+    @media (max-width: 700px) {
+        .dashboard-hero {
+            align-items: flex-start;
+            flex-direction: column;
+            padding: 1.2rem;
+        }
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+st.sidebar.markdown(
+    """
+    <div style="padding: 0.6rem 0 1rem;">
+      <div style="color:#54e0c1;font-size:0.72rem;font-weight:700;letter-spacing:0.15em;">
+        ⚡ GRIDWATCH
+      </div>
+      <div style="color:#e6edf7;font-size:1.05rem;font-weight:650;margin-top:0.35rem;">
+        Control panel
+      </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
 )
 
 require_admin_login()
@@ -503,11 +644,22 @@ if st.sidebar.button("Sign out"):
     st.session_state["admin_authenticated"] = False
     st.rerun()
 
-st.title("Electricity Theft Monitor")
-st.caption("Admin dashboard · ESP32 → Firebase → live monitoring")
+st.markdown(
+    """
+    <div class="dashboard-hero">
+      <div>
+        <div class="dashboard-eyebrow">Admin console · Electricity monitoring</div>
+        <div class="dashboard-title">Electricity Theft Monitor</div>
+        <div class="dashboard-subtitle">ESP32 readings, detection status, and model test results in one place.</div>
+      </div>
+      <div class="dashboard-live-pill">●&nbsp; LIVE SYSTEM</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 live_tab, history_tab, testing_tab = st.tabs(
-    ["Live Monitor", "Reading History", "Testing Results"]
+    ["⚡ Live Overview", "📈 Reading History", "🧪 Testing Lab"]
 )
 
 with live_tab:
@@ -518,15 +670,78 @@ with live_tab:
     live_monitor()
 
 with history_tab:
-    st.subheader("ESP32 reading history")
+    st.subheader("Reading history")
+    st.caption("Filter saved ESP32 readings, inspect values, or export the current view.")
     history = load_readings(cloud_only=True)
     if history.empty:
         st.info("ESP32 readings aane ke baad history yahan dikhegi.")
     else:
+        history["created_at"] = pd.to_datetime(
+            history["created_at"],
+            utc=True,
+            errors="coerce",
+        )
         history["current_mA"] = history["current"] * 1000
         history["power_mW"] = history["power"] * 1000
-        st.dataframe(
-            history[
+        filters = st.columns(3)
+        meter_options = sorted(history["meter_id"].dropna().unique().tolist())
+        status_options = sorted(history["prediction"].dropna().unique().tolist())
+        selected_history_meter = filters[0].selectbox(
+            "Meter",
+            ["All meters", *meter_options],
+            key="history_meter",
+        )
+        selected_history_status = filters[1].selectbox(
+            "Detection status",
+            ["All statuses", *status_options],
+            key="history_status",
+        )
+        history_range = filters[2].selectbox(
+            "Period",
+            ["Last 24 hours", "Last 7 days", "All readings"],
+            key="history_range",
+        )
+
+        filtered_history = history.copy()
+        if selected_history_meter != "All meters":
+            filtered_history = filtered_history[
+                filtered_history["meter_id"] == selected_history_meter
+            ]
+        if selected_history_status != "All statuses":
+            filtered_history = filtered_history[
+                filtered_history["prediction"] == selected_history_status
+            ]
+        range_durations = {
+            "Last 24 hours": pd.Timedelta(hours=24),
+            "Last 7 days": pd.Timedelta(days=7),
+        }
+        if history_range in range_durations:
+            history_cutoff = (
+                pd.Timestamp.now(tz="UTC") - range_durations[history_range]
+            )
+            filtered_history = filtered_history[
+                filtered_history["created_at"] >= history_cutoff
+            ]
+
+        history_search = st.text_input(
+            "Search meter ID",
+            placeholder="Type a meter ID to narrow the results",
+            key="history_search",
+        )
+        if history_search:
+            filtered_history = filtered_history[
+                filtered_history["meter_id"].str.contains(
+                    history_search,
+                    case=False,
+                    na=False,
+                )
+            ]
+
+        st.caption(f"{len(filtered_history):,} matching reading(s)")
+        if filtered_history.empty:
+            st.info("No readings match these filters.")
+        else:
+            history_display = filtered_history[
                 [
                     "meter_id",
                     "meter_type",
@@ -537,25 +752,202 @@ with history_tab:
                     "prediction",
                     "created_at",
                 ]
-            ].rename(columns={"voltage": "voltage_V"}),
-            width="stretch",
-            hide_index=True,
-        )
+            ].rename(
+                columns={
+                    "voltage": "voltage_V",
+                    "current_mA": "current_mA",
+                    "power_mW": "power_mW",
+                    "consumption": "consumption",
+                    "prediction": "detection_status",
+                    "created_at": "reading_time_UTC",
+                }
+            )
+            st.dataframe(
+                history_display,
+                width="stretch",
+                hide_index=True,
+            )
+            st.download_button(
+                "Download filtered history",
+                data=history_display.to_csv(index=False),
+                file_name="meter_reading_history.csv",
+                mime="text/csv",
+                key="history_download",
+            )
 
 with testing_tab:
-    st.subheader("Existing model testing results")
-    col1, col2, col3, col4 = st.columns(4)
-    col1.metric("Accuracy", "89.14%")
-    col2.metric("Precision", "33.82%")
-    col3.metric("Recall", "28.67%")
-    col4.metric("F1-score", "31.03%")
+    st.subheader("Machine learning test bench")
+    st.caption(
+        "Review the dataset, testing method, results, and graphs for each trained model."
+    )
 
-    if THRESHOLD_PATH.exists():
-        threshold_results = pd.read_csv(THRESHOLD_PATH)
-        st.dataframe(threshold_results, width="stretch", hide_index=True)
-        st.line_chart(
-            threshold_results.set_index("threshold")[
+    if not MODEL_EVALUATION_PATH.exists():
+        st.error(
+            "Saved model evaluation details are missing. "
+            "Restore dashboard/model_test_results.json to show these results."
+        )
+    else:
+        with MODEL_EVALUATION_PATH.open(encoding="utf-8") as results_file:
+            evaluation = json.load(results_file)
+
+        model_names = list(evaluation["models"])
+        selected_model_name = st.selectbox(
+            "Choose a tested model",
+            model_names,
+            key="tested_model",
+        )
+        selected_model = evaluation["models"][selected_model_name]
+
+        st.markdown("#### Dataset used for model testing")
+        dataset_metrics = st.columns(4)
+        dataset_metrics[0].metric(
+            "Consumers in original CSV",
+            f"{evaluation['raw_consumer_count']:,}",
+        )
+        dataset_metrics[1].metric(
+            "Usable feature rows",
+            f"{evaluation['feature_consumer_count']:,}",
+        )
+        dataset_metrics[2].metric(
+            "Input features",
+            str(evaluation["feature_count"]),
+        )
+        dataset_metrics[3].metric(
+            "Final test consumers",
+            f"{evaluation['final_test_count']:,}",
+        )
+        st.caption(
+            "Model input: "
+            f"`{evaluation['feature_csv']}`. "
+            f"The original `{evaluation['raw_csv']}` had "
+            f"{evaluation['raw_consumer_count']:,} consumer rows; "
+            f"{evaluation['excluded_no_readings']:,} rows had no usable readings."
+        )
+
+        st.markdown(f"#### {selected_model_name} — final test results")
+        result_metrics = st.columns(4)
+        result_metrics[0].metric("Accuracy", f"{selected_model['accuracy']:.2%}")
+        result_metrics[1].metric("Precision", f"{selected_model['precision']:.2%}")
+        result_metrics[2].metric("Recall", f"{selected_model['recall']:.2%}")
+        result_metrics[3].metric("F1-score", f"{selected_model['f1_score']:.2%}")
+        st.caption(
+            f"All four values were calculated on the same held-out set of "
+            f"{evaluation['final_test_count']:,} consumers."
+        )
+
+        with st.expander("How the models were tested"):
+            st.markdown(
+                f"""
+                - **Feature creation:** daily readings were summarized into
+                  {evaluation['feature_count']} consumer-level features.
+                - **Data split:** {evaluation['train_count']:,} training,
+                  {evaluation['validation_count']:,} validation, and
+                  {evaluation['final_test_count']:,} final-test consumers.
+                - **Leakage protection:** an earlier inspected set of
+                  {evaluation['previous_test_count']:,} consumers was excluded
+                  before creating these train/validation/final-test splits.
+                - **Missing values:** feature medians were calculated from the
+                  training set and reused for validation and final testing.
+                - **Class imbalance:** {selected_model['imbalance_handling']}
+                """
+            )
+            st.markdown("**Model configuration**")
+            st.json(selected_model["parameters"], expanded=False)
+
+        split_counts = pd.DataFrame(
+            {"Consumers": [
+                evaluation["train_count"],
+                evaluation["validation_count"],
+                evaluation["final_test_count"],
+            ]},
+            index=["Training", "Validation", "Final test"],
+        )
+        st.markdown("#### Data split")
+        st.bar_chart(split_counts, width="stretch")
+
+        chart_col1, chart_col2 = st.columns(2)
+        confusion_matrix = pd.DataFrame(
+            selected_model["confusion_matrix"],
+            index=["Actual normal", "Actual theft"],
+            columns=["Predicted normal", "Predicted theft"],
+        )
+        with chart_col1:
+            st.markdown("#### Confusion matrix")
+            st.caption("Rows are actual labels; columns are model predictions.")
+            st.dataframe(confusion_matrix, width="stretch")
+            confusion_counts = pd.DataFrame(
+                {
+                    "Consumers": [
+                        selected_model["confusion_matrix"][0][0],
+                        selected_model["confusion_matrix"][0][1],
+                        selected_model["confusion_matrix"][1][0],
+                        selected_model["confusion_matrix"][1][1],
+                    ]
+                },
+                index=[
+                    "Correct normal",
+                    "False theft alerts",
+                    "Missed theft labels",
+                    "Correct theft labels",
+                ],
+            )
+            st.bar_chart(confusion_counts, width="stretch")
+
+        with chart_col2:
+            st.markdown("#### Most influential features")
+            importance_data = selected_model["feature_importance"]
+            if importance_data:
+                importance_chart = pd.DataFrame(importance_data).set_index("feature")
+                st.bar_chart(importance_chart, width="stretch")
+            else:
+                st.info("Feature importance data is not available for this model.")
+
+        if THRESHOLD_PATH.exists():
+            st.divider()
+            st.markdown("#### Random Forest threshold experiment")
+            st.caption(
+                "This separate experiment reused the earlier inspected "
+                f"{evaluation['previous_test_count']:,}-consumer split. "
+                "It is not the final-test result shown above."
+            )
+            threshold_results = pd.read_csv(THRESHOLD_PATH)
+            threshold_options = sorted(
+                threshold_results["threshold"].dropna().astype(float).unique().tolist()
+            )
+            default_threshold_index = min(
+                range(len(threshold_options)),
+                key=lambda index: abs(threshold_options[index] - 0.5),
+            )
+            selected_threshold = st.select_slider(
+                "Experiment threshold",
+                options=threshold_options,
+                value=threshold_options[default_threshold_index],
+                help=(
+                    "Lower thresholds may catch more theft labels but can "
+                    "also increase false alerts."
+                ),
+            )
+            threshold_row = threshold_results.loc[
+                threshold_results["threshold"].astype(float) == selected_threshold
+            ].iloc[0]
+            threshold_metrics = st.columns(4)
+            threshold_metrics[0].metric("Accuracy", f"{threshold_row['accuracy']:.2%}")
+            threshold_metrics[1].metric("Precision", f"{threshold_row['precision']:.2%}")
+            threshold_metrics[2].metric("Recall", f"{threshold_row['recall']:.2%}")
+            threshold_metrics[3].metric("F1-score", f"{threshold_row['f1_score']:.2%}")
+
+            threshold_chart = threshold_results.set_index("threshold")[
                 ["accuracy", "precision", "recall", "f1_score"]
-            ],
-            width="stretch",
+            ].mul(100)
+            threshold_chart.columns = [
+                "Accuracy",
+                "Precision",
+                "Recall",
+                "F1-score",
+            ]
+            st.line_chart(threshold_chart, width="stretch")
+
+        st.info(
+            "These are offline test results from the saved model experiments. "
+            "A model alert is an indicator for investigation, not proof of theft."
         )
